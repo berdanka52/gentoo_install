@@ -156,7 +156,7 @@ n (Add a new partition)
 Partition number 2
 First sector 1050624 (default)
 Last sector (press Enter to use remaining disk)
-Hex code 8E00
+Hex code 8300
 ```
 
 Now, apply the changes to the disk and quit:
