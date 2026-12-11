@@ -414,7 +414,7 @@ And we unpack it in our root directory that is mounted in `/mnt/gentoo` director
 
 ```shell
 cd /mnt/gentoo/
-tar pxvf stage3-*.tar.xz --xattrs-include='*.*' --numeric-owner
+tar xpvf stage3-*.tar.xz --xattrs-include='*.*' --numeric-owner
 ```
 
 At this point, we have all files to start setting up our new Gentoo environment.
