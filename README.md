@@ -8,7 +8,6 @@
   - [Start live-cd environment](#start-live-cd-environment)
     - [Prepare Hard disk](#prepare-hard-disk)
     - [Prepare encrypted container](#prepare-encrypted-container)
-    - [Create LVM volumes](#create-lvm-volumes)
     - [Create filesystems](#create-filesystems)
     - [Mount the new filesystems](#mount-the-new-filesystems)
   - [Installing the Gentoo base system](#installing-the-gentoo-base-system)
@@ -43,7 +42,6 @@
     - [Add bootloader entries](#add-bootloader-entries)
     - [Efibootmgr](#efibootmgr)
   - [Rebooting into our new Gentoo systemd](#rebooting-into-our-new-gentoo-systemd)
-    - [Enable lvm2](#enable-lvm2)
     - [Change the root password](#change-the-root-password)
     - [And reboot to your new Gentoo system](#and-reboot-to-your-new-gentoo-system)
   - [Post-installation](#post-installation)
@@ -170,18 +168,18 @@ Partitions should look something like this:
 
 ```shell
 gdisk -l /dev/sda
-Number  Start (sector)    End (sector)  Size       Code  Name
-   1            2048         1050623   512.0 MiB   EF00  EFI
-   2         1050624       500118158   238.0 GiB   8300  LVM
+Number  Start (sector)    End (sector)  Size       Code  
+   1            2048         1050623   512.0 MiB   EF00  
+   2         1050624       500118158   238.0 GiB   8300  
 ```
 
 Or, in the case of NVME:
 
 ```shell
 gdisk -l /dev/nvme0n1
-Number  Start (sector)    End (sector)  Size       Code  Name
-   1            2048         1050623   512.0 MiB   EF00  EFI
-   2         1050624       500118158   238.0 GiB   8300  LVM
+Number  Start (sector)    End (sector)  Size       Code  
+   1            2048         1050623   512.0 MiB   EF00  
+   2         1050624       500118158   238.0 GiB   8300  
 ```
 
 ### Prepare encrypted container
@@ -237,117 +235,10 @@ Then we need to open (decrypt) the container to start creating the volumes insid
 When we open the container, we need to specify a label name to identify the container once opened. As you can see, in the command below, I've used **cryptcontainer**, be creative :stuck_out_tongue_winking_eye:
 
 ```shell
-cryptsetup open --type luks /dev/nvme0n1p2 cryptcontainer
+cryptsetup open --type luks /dev/nvme0n1p2 root
 ```
 
 And... we're done with the encryption. Now, volume time! :sound:
-
-### Create LVM volumes
-
-| :information_source: Info point                                                                                                                                              |
-| :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| For those of you that are not familiar with this acronym, LVM stands for **Logical Volume Management**. You can read more about it [here](https://wiki.gentoo.org/wiki/LVM). |
-
-The good thing about logical volumes is that you can modify them at any point. In this example, I'm going to create two logical volumes, one for the `root` partition and one for the `home`, but feel free to create as many as you want.
-
-Also, I'll use the name `vg0` to identify this volume group. This is a trivial name, so again, be creative :D
-
-```shell
-pvcreate /dev/mapper/cryptcontainer
-vgcreate vg0 /dev/mapper/cryptcontainer
-```
-
-If running the previous commands, you see some warnings like:
-
-```shell
-WARNING: Failed to connect to lvmetad. Falling back to device scanning.
-```
-
-It's fine as long as you see a `Physical volume "/dev/mapper/cryptcontainer" successfully created.` following.
-
-At this point, let's check that what we have is what we want:
-
-```shell
-vgdisplay
-```
-
-You should see something like:
-
-```shell
-  --- Volume group ---
-  VG Name               vg0
-  System ID
-  Format                lvm2
-  Metadata Areas        1
-  Metadata Sequence No  1
-  VG Access             read/write
-  VG Status             resizable
-  MAX LV                0
-  Cur LV                0
-  Open LV               0
-  Max PV                0
-  Cur PV                1
-  Act PV                1
-  VG Size               63.48 GiB
-  PE Size               4.00 MiB
-  Total PE              16251
-  Alloc PE / Size       0 / 0
-  Free  PE / Size       16251 / 63.48 GiB
-  VG UUID               uQEI07-lgcP-hQ6j-jTR8-BhsO-AsTA-IlLMwC
-```
-
-If what you see makes sense, let's create the volumes:
-
-```shell
-lvcreate --size 50G vg0 --name root
-lvcreate --extent 100%FREE vg0 --name home
-```
-
-To double-check what we've done, run:
-
-```shell
-lvdisplay
-```
-
-You should see something like:
-
-```shell
-  --- Logical volume ---
-  LV Path                /dev/vg0/root
-  LV Name                root
-  VG Name                vg0
-  LV UUID                ggiZPZ-ygBQ-0fxR-oiXN-qLjC-KDOm-phY1ip
-  LV Write Access        read/write
-  LV Creation host, time livecd, 2022-08-26 09:35:21 +0000
-  LV Status              available
-  # open                 0
-  LV Size                50.00 GiB
-  Current LE             12800
-  Segments               1
-  Allocation             inherit
-  Read ahead sectors     auto
-  - currently set to     256
-  Block device           253:0
-
-  --- Logical volume ---
-  LV Path                /dev/vg0/home
-  LV Name                home
-  VG Name                vg0
-  LV UUID                PZwAiM-kbw5-Cq1y-63xY-nApf-VEms-t31rJI
-  LV Write Access        read/write
-  LV Creation host, time livecd, 2022-08-26 09:35:32 +0000
-  LV Status              available
-  # open                 0
-  LV Size                1.77 TiB
-  Current LE             464003
-  Segments               1
-  Allocation             inherit
-  Read ahead sectors     auto
-  - currently set to     256
-  Block device           253:1
-```
-
-If you do, well done :muscle: Let's keep rolling!
 
 ### Create filesystems
 
@@ -359,8 +250,7 @@ Let's create our three main filesystems volumes, one FAT32 for UEFI (:fearful: y
 
 ```shell
 mkfs.vfat -F32 /dev/nvme0n1p1
-mkfs.ext4 /dev/mapper/vg0-root
-mkfs.ext4 /dev/mapper/vg0-home
+mkfs.ext4 /dev/mapper/root
 ```
 
 ### Mount the new filesystems
@@ -369,11 +259,9 @@ With our logical volumes created and our filesystems ready, let's mount our part
 
 ```shell
 mkdir -p /mnt/gentoo
-mount /dev/mapper/vg0-root /mnt/gentoo
+mount /dev/mapper/root /mnt/gentoo
 mkdir -p /mnt/gentoo/boot
 mount /dev/nvme0n1p1 /mnt/gentoo/boot
-mkdir /mnt/gentoo/home
-mount /dev/mapper/vg0-home /mnt/gentoo/home
 ```
 
 ## Installing the Gentoo base system
@@ -514,7 +402,7 @@ cp --dereference /etc/resolv.conf /mnt/gentoo/etc/
 
 ### Mounting the necessary filesystems
 
-In addition to the LVM filesystem we created in our local disk, other pseudo-filesystems are created during system boot that is needed to chroot into our new environment:
+Other pseudo-filesystems are created during system boot that is needed to chroot into our new environment:
 
 :warning: If you are setting an environment without `SystemD`, then you can skip the `--make-rslave` lines
 
@@ -635,7 +523,7 @@ ufed
 
 | :warning: Required USE flags                                                                                                         |
 | :----------------------------------------------------------------------------------------------------------------------------------- |
-| To make sure that our setup will work as expected, we need at least these USE flags set `cryptsetup`, `lvm`, and `lvm2create-initrd` |
+| To make sure that our setup will work as expected, we need at least these USE flags set `cryptsetup`, and `lvm2create-initrd` |
 
 
 Once we're done, we can see how many system-wide USE flags we've defined by looking at the `/etc/portage/make.conf` file:
@@ -907,11 +795,7 @@ What `genkernel` really does is configure a generic kernel that works with most 
     nano -w /etc/genkernel.conf
     ```
 
-    Ensure that `LVM` and `LUKS` are set to `yes`; otherwise, the system will not boot. Leave the rest of the options as they are:
-
-    ```shell
-    # Add LVM support
-    LVM="yes"
+    Ensure that `LUKS` is set to `yes`; otherwise, the system will not boot. Leave the rest of the options as they are:
 
     # Add LUKS support
     LUKS="yes"
@@ -933,34 +817,13 @@ You can list your available modules with:
 find /lib/modules/<kernel version>/ -type f -iname '*.o' -or -iname '*.ko' | less
 ```
 
-### LVM Configuration
-
-Install lvm2 tools if it is not yet installed:
-
-```shell
-emerge --ask sys-fs/lvm2
-```
-
-Then edit the package configurations:
-
-```shell
-nano -w /etc/lvm/lvm.conf
-```
-
-```shell
-issue_discards = 1
-volume_list = ["vg0"] # Our VG volume name, check with vgdisplay
-```
-
 ### Fstab
 
-Before editing `fstab` we need to know which UUID are using our devices inside and outside `lvm` and `luks` volumes:
+Before editing `fstab` we need to know which UUID are using our devices inside and outside `luks` volumes:
 
 ```shell
-blkid /dev/mapper/vg0-root | awk '{print $2}' | sed 's/"//g'
+blkid /dev/mapper/root | awk '{print $2}' | sed 's/"//g'
 UUID="576e229c-cf68-4010-8d85-ff8149158416"
-blkid /dev/mapper/vg0-home | awk '{print $2}' | sed 's/"//g'
-UUID="95fa5807-ea57-4cf5-b717-74f4aba190e2"
 ```
 
 Then edit `/etc/fstab`:
@@ -972,7 +835,6 @@ nano -w /etc/fstab
 ```shell
 /dev/sda1                                       /boot   vfat    noatime                                         1 2
 UUID="576e229c-cf68-4010-8d85-ff8149158416"     /       ext4    discard,noatime,commit=600,errors=remount-ro    0 1
-UUID="95fa5807-ea57-4cf5-b717-74f4aba190e2"     /home   ext4    discard,noatime,commit=600                      0 0
 tmpfs                                           /var/tmp tmpfs  nodev,nosuid                    0 0
 tmpfs                                           /tmp    tmpfs   nodev,nosuid                    0 0
 ```
@@ -1035,7 +897,7 @@ nano -w /boot/loader/entries/gentoo.conf
 ```shell
 title    Gentoo Linux
 efi      /kernel-genkernel-x86_64-4.4.6-gentoo
-options  initrd=/initramfs-genkernel-x86_64-4.4.6-gentoo crypt_root=/dev/sda2 root=/dev/mapper/vg0-root root_trim=yes init=/usr/lib/systemd/systemd ro dolvm
+options  initrd=/initramfs-genkernel-x86_64-4.4.6-gentoo crypt_root=/dev/sda2 root=/dev/mapper/root root_trim=yes init=/usr/lib/systemd/systemd ro dolvm
 ```
 
 Edit default loader:
